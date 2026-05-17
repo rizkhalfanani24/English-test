@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>English Test - Simple Version</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: Arial, sans-serif;
+            background: #f0f2f5;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 16px;
+            padding: 30px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        .question {
+            background: #fafafa;
+            padding: 20px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+        }
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+            margin-top: 10px;
+        }
+        button:hover { background: #0056b3; }
+        .timer {
+            font-size: 28px;
+            font-weight: bold;
+            color: red;
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        .progress {
+            background: #ddd;
+            border-radius: 20px;
+            height: 10px;
+            margin-bottom: 20px;
+        }
+        .progress-bar {
+            background: #28a745;
+            width: 0%;
+            height: 10px;
+            border-radius: 20px;
+        }
+        input, textarea, select {
+            width: 100%;
+            padding: 10px;
+            margin: 10px 0;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+        }
+        .option {
+            display: block;
+            margin: 10px 0;
+        }
+        .section-title {
+            font-size: 24px;
+            font-weight: bold;
+            margin-bottom: 20px;
+            color: #333;
+        }
+    </style>
+</head>
+<body>
+<div class="container" id="app">
+    <div class="progress"><div class="progress-bar" id="progressBar"></div></div>
+    <div class="timer" id="timerDisplay">--:--</div>
+
+    <!-- SECTION 1: PARTICIPANT INFO -->
+    <div id="section1">
+        <h2>📋 Participant Information</h2>
+        <input type="text" id="fullName" placeholder="Full Name" autocomplete="off">
+        <input type="text" id="class" placeholder="Class" autocomplete="off">
+        <button onclick="startTest()">Start Test</button>
+    </div>
+
+    <!-- TEST AREA (hidden until start) -->
+    <div id="testArea" style="display:none;"></div>
+</div>
+
+<script>
+    // ========================================
+    // PASTE YOUR GOOGLE SCRIPT URL HERE
+    // ========================================
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxWmJX7HczI0dxAWPGmbHrn0ZPFYvESHPkXp_Zy16m9Lcfc-zNsvSKLOC3z-MdWJXu5IA/exec";
+    
+    // Student data
+    let studentName = "";
+    let studentClass = "";
+    let currentQuestionIndex = 0;
+    let timerInterval = null;
+    let timeLeft = 0;
+    let currentSection = "reading";
+    
+    // ========================================
+    // YOUR QUESTIONS (Edit these!)
+    // ========================================
+    const questions = [
+        // ----- READING SECTION (Questions 1-5 example) -----
+        {
+            section: "reading",
+            type: "multiple_choice",
+            text: "What is the capital of France?",
+            options: ["London", "Berlin", "Paris", "Madrid"],
+            correct: "Paris"
+        },
+        {
+            section: "reading",
+            type: "multiple_choice",
+            text: "Which word means 'happy'?",
+            options: ["Sad", "Joyful", "Angry", "Tired"],
+            correct: "Joyful"
+        },
+        {
+            section: "reading",
+            type: "short_answer",
+            text: "Read this sentence: 'The cat sleeps on the mat.' What color is the cat? (The sentence doesn't say, so answer 'not mentioned')",
+            correctKeyword: "not mentioned"
+        },
+        {
+            section: "reading",
+            type: "multiple_choice",
+            text: "What is 2 + 2?",
+            options: ["3", "4", "5", "6"],
+            correct: "4"
+        },
+        {
+            section: "reading",
+            type: "multiple_choice",
+            text: "Which animal says 'meow'?",
+            options: ["Dog", "Cat", "Cow", "Duck"],
+            correct: "Cat"
+        },
+        
+        // ----- LISTENING SECTION (Questions 6-10) -----
+        {
+            section: "listening",
+            type: "multiple_choice",
+            text: "(Imagine you heard: 'The meeting is at 3pm') What time is the meeting?",
+            options: ["1pm", "2pm", "3pm", "4pm"],
+            correct: "3pm"
+        },
+        {
+            section: "listening",
+            type: "short_answer",
+            text: "(Imagine you heard: 'My favorite color is blue') What is the speaker's favorite color?",
+            correctKeyword: "blue"
+        },
+        {
+            section: "listening",
+            type: "multiple_choice",
+            text: "(Imagine you heard: 'I need to buy milk and bread') What does the person need to buy?",
+            options: ["Milk only", "Bread only", "Milk and bread", "Eggs"],
+            correct: "Milk and bread"
+        },
+        {
+            section: "listening",
+            type: "multiple_choice",
+            text: "(Imagine you heard: 'The train arrives at 8:15') When does the train arrive?",
+            options: ["8:00", "8:15", "8:30", "9:00"],
+            correct: "8:15"
+        },
+        {
+            section: "listening",
+            type: "short_answer",
+            text: "(Imagine you heard: 'She has three brothers') How many brothers does she have?",
+            correctKeyword: "three"
+        },
+        
+        // ----- WRITING SECTION (Questions 11-12) -----
+        {
+            section: "writing",
+            type: "rewrite",
+            textToMemorize: "The quick brown fox jumps over the lazy dog.",
+            instruction: "Memorize this sentence. It will disappear in 15 seconds. Then rewrite it exactly."
+        },
+        {
+            section: "writing",
+            type: "essay",
+            prompt: "Do you agree or disagree with this statement: 'Reading books is better than watching TV.' Write at least 50 words explaining your opinion."
+        }
+    ];
+    
+    // Disable copy-paste and right-click
+    document.addEventListener('copy', (e) => e.preventDefault());
+    document.addEventListener('paste', (e) => e.preventDefault());
+    document.addEventListener('contextmenu', (e) => e.preventDefault());
+    
+    // Disable dev tools shortcuts
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'F12' || (e.ctrlKey && e.shiftKey && e.key === 'I') || (e.ctrlKey && e.key === 'u')) {
+            e.preventDefault();
+        }
+    });
+    
+    function startTest() {
+        studentName = document.getElementById('fullName').value.trim();
+        studentClass = document.getElementById('class').value.trim();
+        
+        if (!studentName || !studentClass) {
+            alert("Please enter your full name and class");
+            return;
+        }
+        
+        document.getElementById('section1').style.display = 'none';
+        document.getElementById('testArea').style.display = 'block';
+        
+        currentQuestionIndex = 0;
+        startTimerForSection("reading");
+        showQuestion();
+    }
+    
+    function startTimerForSection(section) {
+        if (timerInterval) clearInterval(timerInterval);
+        
+        if (section === "reading") timeLeft = 16 * 60;      // 16 minutes
+        else if (section === "listening") timeLeft = 15 * 60; // 15 minutes
+        else timeLeft = 14 * 60;                              // 14 minutes
+        
+        updateTimerDisplay();
+        timerInterval = setInterval(() => {
+            if (timeLeft <= 0) {
+                clearInterval(timerInterval);
+                alert("Time's up! Submitting current answer.");
+                submitAnswer();
+            } else {
+                timeLeft--;
+                updateTimerDisplay();
+            }
+        }, 1000);
+    }
+    
+    function updateTimerDisplay() {
+        const mins = Math.floor(timeLeft / 60);
+        const secs = timeLeft % 60;
+        document.getElementById('timerDisplay').innerText = `${mins.toString().padStart(2,'0')}:${secs.toString().padStart(2,'0')}`;
+    }
+    
+    function showQuestion() {
+        const q = questions[currentQuestionIndex];
+        const testArea = document.getElementById('testArea');
+        const progressPercent = ((currentQuestionIndex) / questions.length) * 100;
+        document.getElementById('progressBar').style.width = progressPercent + "%";
+        
+        let html = `<div class="question">`;
+        html += `<h3>Question ${currentQuestionIndex + 1} of ${questions.length}</h3>`;
+        html += `<p><strong>Section:</strong> ${q.section.toUpperCase()}</p>`;
+        html += `<p><strong>${q.text || q.prompt || q.instruction || ""}</strong></p>`;
+        
+        // Store current question index for the answer
+        html += `<input type="hidden" id="currentQIndex" value="${currentQuestionIndex}">`;
+        
+        if (q.type === "multiple_choice") {
+            q.options.forEach((opt, idx) => {
+                html += `<label class="option">
+                            <input type="radio" name="answer" value="${opt}"> ${opt}
+                         </label>`;
+            });
+            html += `<textarea id="answerBox" style="display:none;"></textarea>`;
+        }
+        else if (q.type === "short_answer") {
+            html += `<textarea id="answerBox" rows="3" placeholder="Type your answer here..."></textarea>`;
+        }
+        else if (q.type === "rewrite") {
+            html += `<div id="memorizeText" style="background:#eee; padding:20px; border-radius:8px; margin:15px 0; font-size:18px;">${q.textToMemorize}</div>`;
+            html += `<div id="rewriteArea" style="display:none;">
+                        <textarea id="answerBox" rows="5" placeholder="Rewrite the sentence here..."></textarea>
+                     </div>`;
+            // Auto-hide the memorized text after 15 seconds
+            setTimeout(() => {
+                const memorizeDiv = document.getElementById('memorizeText');
+                const rewriteDiv = document.getElementById('rewriteArea');
+                if (memorizeDiv && rewriteDiv) {
+                    memorizeDiv.style.display = 'none';
+                    rewriteDiv.style.display = 'block';
+                }
+            }, 15000);
+        }
+        else if (q.type === "essay") {
+            html += `<textarea id="answerBox" rows="8" placeholder="Write your response here (minimum 50 words)..."></textarea>`;
+            html += `<p style="font-size:12px; color:gray;">Word count: <span id="wordCount">0</span></p>`;
+        }
+        
+        html += `<button onclick="submitAnswer()">Submit Answer</button>`;
+        html += `</div>`;
+        
+        testArea.innerHTML = html;
+        
+        // Add word counter for essay
+        if (q.type === "essay") {
+            const answerBox = document.getElementById('answerBox');
+            answerBox.addEventListener('input', function() {
+                const words = this.value.trim().split(/\s+/).filter(w => w.length > 0).length;
+                document.getElementById('wordCount').innerText = words;
+            });
+        }
+    }
+    
+    function submitAnswer() {
+        const q = questions[currentQuestionIndex];
+        let answerValue = "";
+        
+        // Get the answer based on question type
+        const radioAnswer = document.querySelector('input[name="answer"]:checked');
+        const textAnswer = document.getElementById('answerBox');
+        
+        if (radioAnswer) {
+            answerValue = radioAnswer.value;
+        } else if (textAnswer) {
+            answerValue = textAnswer.value.trim();
+        }
+        
+        if (!answerValue && q.type !== "rewrite") {
+            alert("Please answer the question before submitting.");
+            return;
+        }
+        
+        // For rewrite questions, if answer is empty, warn
+        if (q.type === "rewrite" && !answerValue) {
+            alert("Please rewrite the sentence before submitting.");
+            return;
+        }
+        
+        // Send to Google Sheets
+        sendToGoogleSheet(studentName, studentClass, q.section, currentQuestionIndex + 1, q.type, answerValue);
+        
+        // Move to next question
+        if (currentQuestionIndex + 1 < questions.length) {
+            currentQuestionIndex++;
+            
+            // Check if section changed
+            const nextSection = questions[currentQuestionIndex].section;
+            if (nextSection !== currentSection) {
+                currentSection = nextSection;
+                startTimerForSection(currentSection);
+                alert(`Starting ${currentSection.toUpperCase()} section!`);
+            }
+            
+            showQuestion();
+        } else {
+            // Test finished
+            clearInterval(timerInterval);
+            document.getElementById('testArea').innerHTML = `
+                <div class="question">
+                    <h2>✅ Test Completed!</h2>
+                    <p>Thank you ${studentName} from class ${studentClass}.</p>
+                    <p>Your answers have been submitted.</p>
+                </div>
+            `;
+            document.getElementById('timerDisplay').style.display = 'none';
+        }
+    }
+    
+    function sendToGoogleSheet(name, className, section, qNum, qType, answer) {
+        const data = {
+            fullName: name,
+            class: className,
+            section: section,
+            questionNumber: qNum,
+            questionType: qType,
+            answer: answer,
+            timestamp: new Date().toISOString()
+        };
+        
+        // Send to Google Script
+        fetch(SCRIPT_URL, {
+            method: "POST",
+            mode: "no-cors",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(data)
+        }).catch(err => console.log("Error:", err));
+        
+        console.log("Saved:", data);
+        alert(`Answer saved for question ${qNum}`);
+    }
+</script>
+</body>
+</html>
